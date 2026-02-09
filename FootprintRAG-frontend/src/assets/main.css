@@ -1,0 +1,110 @@
+/* src/assets/main.css */
+
+/* ---------- Global Reset ---------- */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  overflow: hidden; /* 避免 body 出现第二个滚动条，滚动交给三栏内部 */
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica,
+    Arial, "Apple Color Emoji", "Segoe UI Emoji";
+  color: #111;
+  background: #fff;
+}
+
+/* ---------- App Layout ---------- */
+.app-shell {
+  height: 100%;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+/* 顶部标题栏 */
+.app-header {
+  height: 44px;
+  display: flex;
+  align-items: center;
+  padding: 0 14px;
+  background: #0b0b0b;
+  color: #fff;
+  font-weight: 600;
+  font-size: 14px;
+}
+
+/* 三栏主体 */
+.app-body {
+  flex: 1;
+  min-height: 0;            /* 允许子元素内部滚动 */
+  display: grid;
+  grid-template-columns: 320px 1fr 320px; /* 左/中/右 */
+  gap: 0;
+}
+
+/* 三栏基础 */
+.left-panel,
+.center-panel,
+.right-panel {
+  min-height: 0;
+  overflow: auto;
+  background: #fff;
+}
+
+.left-panel {
+  border-right: 1px solid #e6e6e6;
+}
+
+.center-panel {
+  border-right: 1px solid #e6e6e6;
+}
+
+/* ---------- Common UI Blocks ---------- */
+.block {
+  border: 1px solid #ededed;
+  border-radius: 8px;
+  padding: 10px;
+  margin-bottom: 10px;
+}
+
+.block-title {
+  font-size: 12px;
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+
+.textarea {
+  width: 100%;
+  resize: vertical;
+  padding: 8px;
+  border: 1px solid #e6e6e6;
+  border-radius: 6px;
+  font-size: 12px;
+}
+
+.btn {
+  height: 28px;
+  padding: 0 10px;
+  font-size: 12px;
+  border: 1px solid #e6e6e6;
+  background: #fff;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.btn.primary {
+  border-color: #111;
+  background: #111;
+  color: #fff;
+}
