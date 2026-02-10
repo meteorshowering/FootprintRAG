@@ -1,7 +1,7 @@
 <template>
   <div class="app-shell">
     <header class="app-header">
-      <div class="app-title">Semantic Subspace Map Visual Analytics System (SeSMapVA)</div>
+      <div class="app-title">Footprint your RAG</div>
     </header>
 
     <div class="app-body">

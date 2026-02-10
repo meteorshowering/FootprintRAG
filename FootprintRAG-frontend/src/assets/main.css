@@ -7,13 +7,10 @@
   box-sizing: border-box;
 }
 
-html,
-body,
-#app {
-  width: 100%;
+html, body, #app {
   height: 100%;
+  width: 100%;
   margin: 0;
-  padding: 0;
 }
 
 body {
@@ -108,3 +105,11 @@ body {
   background: #111;
   color: #fff;
 }
+
+/* 可选：全局补充（main.css） */
+.river-connections path { stroke: #6c757d; }
+.river-container rect { stroke: #4A90E2; }
+.strategy-map .background-points circle { fill: #e0e0e0; }
+.strategy-map .rag-dot { stroke: #fff; }
+.picture-icon circle { fill: #fff; }
+.picture-icon path { stroke: #666; }
