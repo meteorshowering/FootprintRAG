@@ -84,7 +84,7 @@
 
 <script>
 import { RiverChartRenderer } from "../js/riverChartRenderer";
-import { fetchBackgroundPoints, fetchExperiment } from "../api/datasetApi";
+import { fetchEmbedding2D, fetchExperiment } from "../api/datasetApi";
 import ragService from "../api/ragService";
 import { renderWordFreqChart, renderWordCloud } from "../js/summaryCharts";
 
@@ -92,26 +92,22 @@ export default {
   name: "EnhancedRiverChart",
   data() {
     return {
-      // data
       roundsData: [],
-      background: { points: [], extents: { x: [0, 1], y: [0, 1] } },
+      embeddingData: null, // 现在允许是 {points, extents} 结构
+      experimentObj: null,
 
-      // ui states
       showLabels: true,
       showConnections: true,
       selectedDataFile: "experiment_results_20260206_154928.json",
 
-      // user query
       userQuestion: "",
       isSubmitting: false,
 
-      // modals
       showPlanSummaryModal: false,
       selectedPlanSummary: null,
       showRoundSummaryModal: false,
       selectedRoundSummary: null,
 
-      // renderer
       renderer: null,
       resizeObserver: null,
     };
@@ -119,16 +115,16 @@ export default {
   methods: {
     async loadAllRounds() {
       try {
-        // 1) backend: background points + extents
-        const bg = await fetchBackgroundPoints(3);
-        this.background = bg;
+        // 1) embedding 背景点：从后端拿（修复你现在的 HTML/JSON 报错）
+        this.embeddingData = await fetchEmbedding2D(1);
 
-        // 2) backend: experiment (already enriched rag_results[*].viz = {x,y})
+        // 2) experiment result
         const exp = await fetchExperiment(this.selectedDataFile);
+        this.experimentObj = exp;
+
         this.roundsData = (exp.iterations || []).filter((r) => r && r.round_number !== undefined);
         this.roundsData.sort((a, b) => a.round_number - b.round_number);
 
-        // 3) render
         this.renderChart();
       } catch (e) {
         console.error(e);
@@ -147,12 +143,11 @@ export default {
         showConnections: this.showConnections,
       });
 
-      this.renderer.setData({
-        roundsData: this.roundsData,
-        backgroundPoints: this.background.points || [],
-        xExtent: this.background.extents?.x || [0, 1],
-        yExtent: this.background.extents?.y || [0, 1],
-      });
+      // renderer 现在支持 embeddingData = {points, extents} 或 raw array
+      this.renderer.setEmbeddingData(this.embeddingData);
+
+      // ✅ 关键修复：永远用 roundsData 渲染（这样 submitUserQuery 新增轮次立刻可见）
+      this.renderer.setExperimentResult({ iterations: this.roundsData });
 
       this.renderer.render();
     },
@@ -172,7 +167,6 @@ export default {
       this.renderChart();
     },
 
-    // renderer callbacks
     onPlanSummary(payload) {
       this.selectedPlanSummary = payload;
       this.showPlanSummaryModal = true;
@@ -198,9 +192,7 @@ export default {
       this.selectedRoundSummary = null;
     },
 
-    // dot click => detail
     onDetail(retrievalResult) {
-      // 如果你有 Vuex：保持你原逻辑
       if (this.$store && this.$store.dispatch) {
         this.$store.dispatch("selectRiverResult", retrievalResult);
       } else {
@@ -208,7 +200,6 @@ export default {
       }
     },
 
-    // ctrl/meta click => pending
     onAddToPending(retrievalResult) {
       if (this.$store && this.$store.dispatch) {
         this.$store.dispatch("addToPending", retrievalResult);
@@ -217,7 +208,6 @@ export default {
       }
     },
 
-    // card click => select all
     onSelectAllInStrategy(retrievalResultsArray) {
       if (!retrievalResultsArray || retrievalResultsArray.length === 0) return;
 
@@ -228,7 +218,6 @@ export default {
       }
     },
 
-    // submit query (append as a new round)
     async submitUserQuery() {
       if (!this.userQuestion.trim() || this.isSubmitting) return;
       this.isSubmitting = true;
@@ -240,8 +229,9 @@ export default {
           strategy: "strategy_semantic_search",
         });
 
-        // 将用户 query 作为新轮次追加到 roundsData（后端返回的 rag_results 也应带 viz，若没有，你需要后端 enrich query）
-        const maxRound = this.roundsData.length > 0 ? Math.max(...this.roundsData.map(r => r.round_number)) : -1;
+        const maxRound =
+          this.roundsData.length > 0 ? Math.max(...this.roundsData.map((r) => r.round_number)) : -1;
+
         const newRound = {
           round_number: maxRound + 1,
           query_results: [queryResult],
@@ -272,7 +262,6 @@ export default {
   },
 
   mounted() {
-    // init renderer
     this.renderer = new RiverChartRenderer(this.$refs.svg, {
       onPlanSummary: this.onPlanSummary,
       onRoundSummary: this.onRoundSummary,
@@ -281,13 +270,11 @@ export default {
       onSelectAllInStrategy: this.onSelectAllInStrategy,
     });
 
-    // ResizeObserver: 保证 svg 永远 match 容器
     this.resizeObserver = new ResizeObserver(() => {
       this.renderChart();
     });
     this.resizeObserver.observe(this.$el);
 
-    // initial load
     this.loadAllRounds();
   },
 
@@ -303,109 +290,78 @@ export default {
   position: relative;
   width: 100%;
   height: 100%;
-  height: 100%;
   overflow: hidden;
-  background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+
+  /* paper-like + subtle grid */
+  background: #f6f8fb;
+  background-image:
+    linear-gradient(rgba(160,170,180,0.10) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(160,170,180,0.10) 1px, transparent 1px);
+  background-size: 28px 28px;
 }
 
-svg {
-  width: 100%;
-  height: 100%;
-  display: block;
-}
+svg { width: 100%; height: 100%; display: block; }
 
-.user-input-section {
+.user-input-section,
+.controls{
   position: absolute;
-  top: 20px;
-  right: 20px;
   z-index: 1000;
-  background: rgba(255, 255, 255, 0.95);
-  padding: 15px 20px;
+  background: rgba(255,255,255,0.92);
+  border: 1px solid rgba(180,190,200,0.65);
   border-radius: 12px;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+  box-shadow: 0 10px 22px rgba(20,24,28,0.10);
   backdrop-filter: blur(10px);
-  min-width: 400px;
 }
 
-.input-container {
-  display: flex;
-  gap: 10px;
-  align-items: center;
-}
+.user-input-section { top: 20px; right: 20px; padding: 14px 18px; min-width: 420px; }
+.controls { top: 20px; left: 20px; padding: 14px 18px; display: flex; gap: 10px; }
 
-.question-input {
+.input-container { display: flex; gap: 10px; align-items: center; }
+
+.question-input{
   flex: 1;
-  padding: 10px 15px;
-  border: 2px solid #e0e0e0;
-  border-radius: 8px;
+  padding: 10px 14px;
+  border: 1px solid rgba(180,190,200,0.9);
+  border-radius: 10px;
   font-size: 14px;
-  transition: all 0.3s;
 }
-
-.question-input:focus {
+.question-input:focus{
   outline: none;
-  border-color: #4A90E2;
-  box-shadow: 0 0 0 3px rgba(74, 144, 226, 0.1);
+  border-color: rgba(80,120,200,0.9);
+  box-shadow: 0 0 0 3px rgba(80,120,200,0.12);
 }
 
-.btn-submit {
-  padding: 10px 20px;
-  border: none;
-  border-radius: 8px;
-  font-size: 14px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: all 0.3s;
-  white-space: nowrap;
-}
-
-.controls {
-  position: absolute;
-  top: 20px;
-  left: 20px;
-  z-index: 1000;
-  display: flex;
-  gap: 12px;
-  background: rgba(255, 255, 255, 0.95);
-  padding: 15px 20px;
-  border-radius: 12px;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
-  backdrop-filter: blur(10px);
-}
-
-.btn {
-  padding: 10px 20px;
-  border: none;
-  border-radius: 8px;
-  cursor: pointer;
-  font-size: 14px;
-  font-weight: 500;
-  transition: all 0.3s ease;
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
-}
-
-.btn:hover {
-  transform: translateY(-2px);
-}
-
-.btn-primary { color: white; }
-.btn-secondary { color: white; }
-.btn-tertiary { color: white; }
-.btn-quaternary { color: white; }
-
-.file-selector {
-  padding: 10px 15px;
-  border: 2px solid #e0e0e0;
-  border-radius: 8px;
+.file-selector{
+  padding: 10px 12px;
+  border: 1px solid rgba(180,190,200,0.9);
+  border-radius: 10px;
   font-size: 14px;
   background: white;
   cursor: pointer;
 }
 
-.modal {
+.btn{
+  padding: 10px 14px;
+  border: 1px solid rgba(160,170,180,0.8);
+  border-radius: 10px;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 600;
+  transition: transform .12s ease, box-shadow .12s ease;
+}
+.btn:hover{ transform: translateY(-1px); box-shadow: 0 6px 14px rgba(20,24,28,0.10); }
+.btn:disabled{ opacity: 0.55; cursor: not-allowed; transform: none; box-shadow: none; }
+
+.btn-primary{ background: rgba(55,95,160,0.95); color: white; }
+.btn-secondary{ background: rgba(120,130,140,0.95); color: white; }
+.btn-tertiary{ background: rgba(85,130,95,0.95); color: white; }
+.btn-quaternary{ background: rgba(160,110,70,0.95); color: white; }
+.btn-submit{ background: rgba(55,95,160,0.95); color: white; border: none; }
+
+.modal{
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.6);
+  background: rgba(0,0,0,0.6);
   display: flex;
   justify-content: center;
   align-items: center;
@@ -413,60 +369,51 @@ svg {
   backdrop-filter: blur(4px);
 }
 
-.modal-content {
+.modal-content{
   background: white;
   border-radius: 16px;
   max-width: 90%;
   max-height: 90vh;
   display: flex;
   flex-direction: column;
-  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+  border: 1px solid rgba(180,190,200,0.7);
+  box-shadow: 0 28px 70px rgba(0,0,0,0.25);
 }
 
-.plan-summary-modal { width: 850px; }
-.round-summary-modal { width: 950px; }
-
-.modal-header {
+.modal-header{
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 25px 30px;
-  border-bottom: 2px solid #e9ecef;
+  padding: 18px 22px;
+  border-bottom: 1px solid rgba(200,210,220,0.9);
+  background: rgba(40,46,54,0.95);
   color: white;
   border-radius: 16px 16px 0 0;
 }
 
-.close-btn {
-  background: rgba(255, 255, 255, 0.2);
+.close-btn{
+  background: rgba(255,255,255,0.15);
   border: none;
-  font-size: 28px;
+  font-size: 26px;
   cursor: pointer;
   color: white;
   line-height: 1;
-  padding: 5px 10px;
-  border-radius: 6px;
+  padding: 4px 10px;
+  border-radius: 8px;
 }
 
-.modal-body {
-  padding: 30px;
-  overflow-y: auto;
-}
+.modal-body{ padding: 22px; overflow-y: auto; }
 
-.summary-charts {
+.summary-charts{
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 25px;
+  gap: 18px;
 }
-
-.chart-container {
+.chart-container{
   background: #f8f9fa;
-  padding: 20px;
+  padding: 16px;
   border-radius: 12px;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+  border: 1px solid rgba(190,200,210,0.8);
 }
-
-.chart {
-  width: 100%;
-  height: 300px;
-}
+.chart{ width: 100%; height: 300px; }
 </style>
